@@ -1,22 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "framer-motion";
-import { contactSchema, type ContactFormValues } from "@/lib/validations";
+import {
+  contactSchema,
+  type ContactFormValues,
+  AMAZON_STATUS_OPTIONS,
+  SERVICE_OPTIONS,
+  HONEYPOT_FIELD,
+} from "@/lib/validations";
 import SectionTitle from "@/components/ui/SectionTitle";
 import PrivacyPolicyModal from "@/components/ui/PrivacyPolicyModal";
-
-
-const amazonStatusOptions = ["입점 전", "입점 완료", "일부 판매 중"];
-
-const serviceOptions = ["입점", "운영대행", "광고", "콘텐츠 제작", "컨설팅"];
 
 export default function Contact() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<"idle" | "success" | "error">("idle");
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  // 봇 차단: 허니팟 입력값과 폼 노출 시각
+  const honeypotRef = useRef<HTMLInputElement>(null);
+  const formStartedAtRef = useRef(0);
+
+  useEffect(() => {
+    formStartedAtRef.current = Date.now();
+  }, []);
 
 
   const {
@@ -47,6 +55,8 @@ export default function Contact() {
       formData.append("services", JSON.stringify(data.services));
       formData.append("privacyAgreement", String(data.privacyAgreement));
       formData.append("message", data.message);
+      formData.append(HONEYPOT_FIELD, honeypotRef.current?.value ?? "");
+      formData.append("elapsed", String(Date.now() - formStartedAtRef.current));
 
       const res = await fetch("/api/contact", {
         method: "POST",
@@ -56,6 +66,7 @@ export default function Contact() {
       if (res.ok) {
         setSubmitStatus("success");
         reset();
+        formStartedAtRef.current = Date.now();
       } else {
         setSubmitStatus("error");
       }
@@ -88,6 +99,21 @@ export default function Contact() {
           onSubmit={handleSubmit(onSubmit)}
           className="bg-card rounded-2xl border border-border shadow-2xl shadow-black/40 p-6 md:p-10"
         >
+          {/* 허니팟: 사람에게는 보이지 않는 필드. 봇이 채우면 서버에서 메일 발송 없이 무시 */}
+          <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+            <label>
+              Website
+              <input
+                ref={honeypotRef}
+                type="text"
+                name={HONEYPOT_FIELD}
+                tabIndex={-1}
+                autoComplete="off"
+                defaultValue=""
+              />
+            </label>
+          </div>
+
           {/* 2-column layout on desktop */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div>
@@ -149,7 +175,7 @@ export default function Contact() {
               아마존 입점 여부 <span className="text-red-500">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
-              {amazonStatusOptions.map((status) => (
+              {AMAZON_STATUS_OPTIONS.map((status) => (
                 <label
                   key={status}
                   className="flex items-center gap-2 p-3 rounded-lg border border-border bg-card hover:border-primary/50 transition-colors cursor-pointer"
@@ -175,7 +201,7 @@ export default function Contact() {
               희망 서비스 <span className="text-red-500">*</span>
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mt-2">
-              {serviceOptions.map((service) => (
+              {SERVICE_OPTIONS.map((service) => (
                 <label
                   key={service}
                   className="flex items-center gap-2 p-3 rounded-lg border border-border bg-card hover:border-primary/50 transition-colors cursor-pointer"
